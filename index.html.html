@@ -1,0 +1,179 @@
+<div id="f1-tax-tool" style="max-width: 680px; margin: 0 auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1a1a1a; line-height: 1.55;">
+
+  <div style="background: #fff8e6; border: 1px solid #e8d8a0; border-radius: 8px; padding: 14px 16px; margin-bottom: 20px; font-size: 14px;">
+    <strong>This is an educational tool, not tax advice.</strong> It walks through common F-1 student situations using current IRS rules, but it cannot account for every individual circumstance (dual-status years, treaty claims, unusual income types). Always confirm with your university's international student office, IRS.gov, or a qualified tax professional before filing.
+  </div>
+
+  <div id="f1-step-container"></div>
+  <div id="f1-result" style="display:none; margin-top: 20px;"></div>
+
+  <div style="margin-top: 24px; text-align: center;">
+    <button id="f1-restart" style="display:none; background:#fff; border:1px solid #999; border-radius:6px; padding:8px 16px; font-size:14px; cursor:pointer;">Start over</button>
+  </div>
+</div>
+
+<script>
+(function() {
+  const state = {
+    presentInUS: null,
+    years5: null,
+    hasIncome: null,
+    incomeTypes: [],
+    scholarshipPortion: null,
+    statusChanged: null
+  };
+
+  function q(question, key, options, helpText) {
+    return { question, key, options, helpText };
+  }
+
+  const steps = [
+    q(
+      'Were you present in the U.S. on F-1 (or F-2 dependent) status for any part of the tax year — even one day?',
+      'presentInUS',
+      [['yes','Yes'], ['no','No']]
+    ),
+    q(
+      'Is this within your first 5 calendar years in F-1 student status in the U.S.? (The IRS counts calendar years, not 12-month periods — even a late-year entry counts as year one.)',
+      'years5',
+      [['yes','Yes, within first 5 years'], ['no','No, 6th year or beyond'], ['unsure',"I'm not sure"]]
+    ),
+    q(
+      'Did your visa status change at any point during the tax year (e.g., F-1 to H-1B, or entering the US for the first time partway through the year)?',
+      'statusChanged',
+      [['yes','Yes, it changed'], ['no','No change']]
+    ),
+    q(
+      'Did you have any U.S.-sourced income during the year?',
+      'hasIncome',
+      [['yes','Yes'], ['no','No, $0 U.S. income']]
+    ),
+    q(
+      'What type of income did you have? (Pick the closest match — if more than one applies, pick the one you want detail on first; the others generally combine on the same forms.)',
+      'incomeTypes',
+      [['wages','Campus job or paid CPT/OPT'], ['scholarship','Scholarship/fellowship beyond tuition'], ['both','Both wages and scholarship income']]
+    )
+  ];
+
+  let current = 0;
+
+  function shouldShow(step) {
+    if (step.key === 'statusChanged' || step.key === 'hasIncome') return state.presentInUS === 'yes';
+    if (step.key === 'incomeTypes') return state.presentInUS === 'yes' && state.hasIncome === 'yes';
+    return true;
+  }
+
+  function nextStep() {
+    current++;
+    while (current < steps.length && !shouldShow(steps[current])) {
+      current++;
+    }
+  }
+
+  function render() {
+    const container = document.getElementById('f1-step-container');
+
+    if (state.presentInUS === 'no') { showResult(); return; }
+    if (current >= steps.length) { showResult(); return; }
+
+    const step = steps[current];
+    container.innerHTML = `
+      <div style="background:#f7f7f5; border-radius:8px; padding:20px;">
+        <div style="font-size:13px; color:#777; margin-bottom:8px;">Step ${current + 1}</div>
+        <div style="font-size:16px; font-weight:600; margin-bottom:16px;">${step.question}</div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          ${step.options.map(([val, label]) =>
+            `<button data-val="${val}" style="background:#fff; border:1px solid #888; border-radius:6px; padding:10px 18px; font-size:14px; cursor:pointer;">${label}</button>`
+          ).join('')}
+        </div>
+      </div>
+    `;
+    container.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state[step.key] = btn.getAttribute('data-val');
+        nextStep();
+        render();
+      });
+    });
+  }
+
+  function showResult() {
+    document.getElementById('f1-step-container').innerHTML = '';
+    const resultDiv = document.getElementById('f1-result');
+    resultDiv.style.display = 'block';
+    document.getElementById('f1-restart').style.display = 'inline-block';
+
+    let html = '';
+
+    // Not present at all
+    if (state.presentInUS === 'no') {
+      html = `<div style="background:#eef7ee; border:1px solid #b8d9b8; border-radius:8px; padding:18px;">
+        <strong>You likely don't have an F-1-related U.S. tax filing obligation for this year</strong> if you weren't present in F-1 status at all. If you hold any other U.S. visa status or had other U.S. income, that's outside this tool's scope — check directly with a tax professional or IRS.gov.
+      </div>`;
+    }
+    // Beyond 5-year exemption window
+    else if (state.years5 === 'no') {
+      html = `<div style="background:#fdf3e3; border:1px solid #e0c184; border-radius:8px; padding:18px;">
+        <strong>Your situation is likely more complex — get help before filing.</strong> After 5 calendar years in F-1 student status, you generally stop automatically qualifying as an "exempt individual," meaning the Substantial Presence Test applies to you like anyone else. You may have become a resident alien for tax purposes, which changes almost everything: you'd likely file a regular Form 1040 (not 1040-NR), report worldwide income, and Form 8843 may no longer apply at all — unless you can establish a narrow exception (no intent to reside permanently, substantial visa compliance). There are also FICA tax implications once this shift happens.
+        <br><br>This is exactly the kind of situation where guessing wrong is costly. Check <a href="https://www.irs.gov/publications/p519" target="_blank" rel="noopener">IRS Publication 519</a> or talk to your international student office or a nonresident tax specialist.
+      </div>`;
+    }
+    else if (state.years5 === 'unsure') {
+      html = `<div style="background:#fdf3e3; border:1px solid #e0c184; border-radius:8px; padding:18px;">
+        <strong>Figure out your exact entry date and calendar years before going further.</strong> The 5-year exempt-individual window is counted in calendar years (Jan 1–Dec 31), and even a late-year first entry counts as one full year. Pull your I-94 travel history (available at the official CBP I-94 website) to count exactly. Once you know whether you're inside or outside the 5-year window, come back through this tool — the answer changes everything else.
+      </div>`;
+    }
+    else {
+      // Within 5-year exempt window
+      let formsHtml = '<li>Form 8843 — required regardless of income, due separately for each F-2 dependent too</li>';
+      let extraNotes = '';
+
+      if (state.hasIncome === 'yes') {
+        if (state.incomeTypes === 'wages') {
+          formsHtml += '<li>Form 1040-NR — required because you had U.S.-sourced wage/employment income</li>';
+          extraNotes += `<p style="margin:8px 0 0;"><strong>On FICA (Social Security/Medicare tax):</strong> as a nonresident F-1 student in your exempt window, you're generally exempt from FICA tax on authorized on-campus or CPT/OPT wages. If it was withheld anyway, ask your employer's payroll office for a refund first; if they can't fix it, you can file Form 843 + Form 8316 with the IRS directly.</p>`;
+        } else if (state.incomeTypes === 'scholarship') {
+          formsHtml += '<li>Form 1040-NR — likely required if any portion of your scholarship was taxable</li>';
+          extraNotes += `<p style="margin:8px 0 0;"><strong>On your scholarship:</strong> the portion covering tuition, fees, and required course materials is generally tax-free. Anything covering room, board, travel, or other living expenses is generally taxable and subject to 14% withholding for F-1 students, unless a tax treaty between the U.S. and your specific country of tax residence reduces or eliminates this — check the current IRS treaty list for your country, since not every country has one and not every treaty covers students. If the scholarship came entirely from a foreign source, it's generally not subject to U.S. withholding or reporting at all.</p>`;
+        } else {
+          formsHtml += '<li>Form 1040-NR — required, combining both your wage and scholarship income</li>';
+          extraNotes += `<p style="margin:8px 0 0;"><strong>On wages:</strong> you're generally FICA-exempt on authorized on-campus/CPT/OPT wages while in your exempt window. <strong>On the scholarship:</strong> the tuition/fees/required-materials portion is generally tax-free; anything beyond that (room, board, travel) is generally taxable.</p>`;
+        }
+      } else {
+        extraNotes += `<p style="margin:8px 0 0;">With $0 U.S. income, you generally only need to file Form 8843 by itself — there's no tax return to attach it to.</p>`;
+      }
+
+      if (state.statusChanged === 'yes') {
+        extraNotes += `<p style="margin:8px 0 0; color:#a05a00;"><strong>Flag this for a professional:</strong> a mid-year status change can create a "dual-status" tax year, where you're a nonresident for part of the year and something else for the rest. This affects which forms apply and how income is split. Don't guess on this one — get help.</p>`;
+      }
+
+      const deadline = state.hasIncome === 'yes'
+        ? 'Generally due April 15 of the following year, since Form 8843 attaches to your 1040-NR.'
+        : 'Form 8843 filed alone is generally due June 15 of the following year.';
+
+      html = `<div style="background:#eef4fb; border:1px solid #b9d0ea; border-radius:8px; padding:18px;">
+        <div style="font-weight:600; margin-bottom:8px;">Forms that likely apply to your situation:</div>
+        <ul style="margin:0 0 12px 20px; padding:0;">${formsHtml}</ul>
+        ${extraNotes}
+        <p style="margin:12px 0 8px;"><strong>Typical deadline:</strong> ${deadline} Always confirm the exact current-year date on <a href="https://www.irs.gov" target="_blank" rel="noopener">IRS.gov</a>, since it can shift slightly year to year.</p>
+        <p style="margin:0 0 8px;">Check with your university's international student office first — many provide free access to nonresident-specific tax software (often called Glacier Tax Prep or Sprintax).</p>
+        <p style="margin:0;"><strong>Two more things to check:</strong> you'll need an SSN (if work-authorized) or an ITIN (if not) to file — apply early, since ITINs can take 7-11 weeks. And check separately whether your state has its own income tax filing requirement, since state residency rules often differ from the federal nonresident alien rules used here.</p>
+      </div>`;
+    }
+
+    html += `<div style="font-size:12px; color:#888; margin-top:14px;">This tool gives a general starting point based on common situations and does not account for every individual circumstance — including treaty claims beyond what's noted, dependents' specific filings, or unusual income types. It is not a substitute for professional tax advice.</div>`;
+
+    resultDiv.innerHTML = html;
+  }
+
+  document.getElementById('f1-restart').addEventListener('click', () => {
+    Object.keys(state).forEach(k => state[k] = Array.isArray(state[k]) ? [] : null);
+    current = 0;
+    document.getElementById('f1-result').style.display = 'none';
+    document.getElementById('f1-restart').style.display = 'none';
+    render();
+  });
+
+  render();
+})();
+</script>
